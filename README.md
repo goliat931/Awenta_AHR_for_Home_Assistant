@@ -1,101 +1,137 @@
-# Integracja Awenta HRV dla Home Assistant
+# Awenta HRV for Home Assistant
 
-Profesjonalna integracja umożliwiająca pełne sterowanie i monitorowanie rekuperatorów marki **Awenta** serii HRV z poziomu systemu Home Assistant. 
+[![HACS Custom][hacs-badge]][hacs]
+[![GitHub Release][release-badge]][releases]
+[![HACS validation][hacs-validate-badge]][hacs-validate]
+[![hassfest][hassfest-badge]][hassfest]
+[![License][license-badge]](LICENSE)
 
-*Autorem oryginalnego projektu jest **MateiiK**.*
+Custom integration for **Awenta** heat recovery ventilators (HRV / recuperators, e.g. Awenta AHR / Awenta PRO) controlled through the Awenta cloud (the same account you use in the Awenta mobile app).
 
----
+State changes are pushed to Home Assistant in real time over a WebSocket connection – no polling.
 
-## Główne Funkcjonalności
+🇵🇱 [Polska wersja dokumentacji](README.pl.md)
 
-Integracja zapewnia dwukierunkową komunikację z urządzeniem, co pozwala na:
+## Features
 
-### 1. Sterowanie wentylacją (Entity: Fan)
-*   **Włączanie/Wyłączanie:** Pełna kontrola nad stanem zasilania jednostki.
-*   **Regulacja prędkości:** Obsługa 3 stopni prędkości (Niska, Średnia, Wysoka), mapowanych na procentowe wartości w Home Assistant (33%, 66%, 100%).
-*   **Pamięć stanu:** Przywracanie ostatnio używanej prędkości po ponownym włączeniu.
+| Platform | Entity | Description |
+| --- | --- | --- |
+| `fan` | *Device name* | On/off and 3 speed levels (33 % / 66 % / 100 %). Remembers the last speed. |
+| `select` | Mode | Operating mode: `Recuperation` (heat recovery), `Supply`, `Extract`. |
+| `sensor` | Temperature | Temperature measured by the unit (°C). |
+| `sensor` | Humidity | Relative humidity measured by the unit (%). |
+| `sensor` | Filter time left | Hours left until the filter must be replaced – the same value the Awenta app shows (e.g. `2160 h` = 90 days). Attribute `days_left`. |
+| `binary_sensor` | Filter replacement | Turns **on** (problem) when the filter counter reaches 0 – the moment the unit starts blinking red. |
 
-### 2. Monitorowanie parametrów (Entities: Sensor)
-*   **Temperatura:** Odczyt temperatury z czujnika jednostki w czasie rzeczywistym.
-*   **Wilgotność:** Odczyt poziomu wilgotności powietrza.
-*   **Status danych:** Inteligentne sprawdzanie poprawności danych (`data_valid`) oraz statusu czujników, co zapobiega wyświetlaniu błędnych odczytów (np. 0°C), gdy czujnik jest offline.
+Other highlights:
 
-### 3. Stan filtra (Entities: Sensor + Binary sensor)
-*   **Czas do wymiany filtra** (`sensor.<urządzenie>_czas_do_wymiany_filtra`): ta sama wartość, którą aplikacja Awenta pokazuje jako stan filtra, w godzinach (np. `2160 h`). Atrybut `days_left` podaje wartość w dniach, a w ustawieniach encji można zmienić jednostkę wyświetlania np. na dni.
-*   **Wymiana filtra** (`binary_sensor.<urządzenie>_wymiana_filtra`, klasa *problem*): włącza się, gdy licznik zejdzie do 0 – to ten sam moment, w którym rekuperator zaczyna mrugać na czerwono.
+- **Cloud push** – changes made on the device or in the mobile app appear immediately.
+- **Availability** – entities become *unavailable* when the connection to a device is lost, instead of showing stale values.
+- **Re-authentication** – if your password changes, Home Assistant asks you to sign in again.
+- **Translations** – English and Polish.
+- **Multiple devices** – every unit on the account is added as a separate device.
 
-Przykładowa automatyzacja z powiadomieniem:
+## Requirements
+
+- Home Assistant **2024.11** or newer.
+- An Awenta account with the ventilation unit added in the Awenta mobile app.
+- Internet access from Home Assistant to `ahr.awenta.pl` (ports 443 and 31990).
+
+## Installation
+
+### HACS (recommended)
+
+[![Open your Home Assistant instance and open this repository inside HACS.][my-hacs-badge]][my-hacs]
+
+1. Click the button above, **or** in Home Assistant open **HACS → ⋮ (top right) → Custom repositories**, add  
+   `https://github.com/goliat931/Awenta_AHR_for_Home_Assistant` with type **Integration**.
+2. Search for **Awenta HRV** in HACS and click **Download**.
+3. Restart Home Assistant.
+
+HACS will notify you about new versions in **Settings → Updates**.
+
+### Manual
+
+1. Download `awenta_ahr.zip` from the [latest release][releases].
+2. Unpack it into `<config>/custom_components/awenta_ahr/` (create the folder if needed).
+3. Restart Home Assistant.
+
+## Configuration
+
+[![Open your Home Assistant instance and start setting up the integration.][my-config-badge]][my-config]
+
+1. Go to **Settings → Devices & services → Add integration** and search for **Awenta HRV** (or click the button above).
+2. Enter the **email** and **password** of your Awenta app account.
+3. All ventilation units assigned to the account are discovered automatically.
+
+Configuration is done entirely in the UI – no YAML needed.
+
+## Example automation
+
+Get a notification when the filter must be replaced:
 
 ```yaml
 automation:
-  - alias: "Rekuperator – wymień filtr"
+  - alias: "HRV – replace the filter"
     triggers:
       - trigger: state
-        entity_id: binary_sensor.rekuperator_wymiana_filtra
+        entity_id: binary_sensor.recuperator_filter_replacement
         to: "on"
     actions:
       - action: notify.notify
         data:
-          message: "Czas wymienić filtr w rekuperatorze Awenta."
+          message: "Time to replace the filter in the Awenta ventilation unit."
 ```
 
-> Kasowanie licznika po wymianie filtra robi się na urządzeniu / w aplikacji Awenta – komenda resetu nie jest (jeszcze) znana z API, więc integracja jej nie wysyła.
+Replace `binary_sensor.recuperator_filter_replacement` with your entity ID.
 
-### 4. Zarządzanie trybami pracy (Entity: Select)
-Możliwość szybkiego przełączania między zdefiniowanymi trybami pracy urządzenia:
-*   **Recuperation (Odzysk ciepła):** Standardowy tryb pracy zrównoważonej.
-*   **Supply (Nawiew):** Praca wyłącznie wentylatora nawiewnego.
-*   **Extract (Wywiew):** Praca wyłącznie wentylatora wywiewnego.
+> **Note:** resetting the filter counter after a replacement is done on the device / in the Awenta app. The reset command is not known from the API yet, so the integration does not send it.
 
-### 5. Technologia Cloud-Push
-W przeciwieństwie do standardowych integracji opartych na odpytywaniu (polling), to rozwiązanie wykorzystuje:
-*   **REST API:** Do bezpiecznego logowania i autoryzacji sesji.
-*   **WebSocket:** Do natychmiastowego odbierania powiadomień o zmianie stanu urządzenia. Każda zmiana parametrów na panelu fizycznym lub w aplikacji mobilnej jest widoczna w Home Assistant bez opóźnień.
-*   **Dostępność:** gdy połączenie WebSocket z urządzeniem zostanie zerwane, encje przechodzą w stan *niedostępny* zamiast pokazywać nieaktualne dane.
-*   **Obsługa błędów logowania:** złe hasło jest wykrywane już przy dodawaniu integracji, a gdy hasło przestanie działać, Home Assistant poprosi o ponowne zalogowanie (reauth). Chwilowa niedostępność serwera Awenta nie psuje konfiguracji – HA sam ponawia próbę.
+## Troubleshooting
 
----
+Enable debug logging in `configuration.yaml`, restart and reproduce the problem:
 
-## Instalacja
+```yaml
+logger:
+  default: warning
+  logs:
+    custom_components.awenta_ahr: debug
+```
 
-### Metoda 1: HACS (Zalecana)
-1.  Przejdź do **HACS** → **Integracje**.
-2.  Kliknij trzy kropki w prawym górnym rogu i wybierz **Niestandardowe repozytoria**.
-3.  Wklej URL: `<https://github.com/MateiiK/awenta_ha>` i wybierz kategorię **Integracja**.
-4.  Zainstaluj komponent i zrestartuj Home Assistant.
+Then attach the log to a [GitHub issue][issues].
 
-### Metoda 2: Instalacja ręczna
-1.  Pobierz archiwum ZIP z repozytorium.
-2.  Wypakuj zawartość do folderu `/config/custom_components/awenta_ahr`.
-3.  Zrestartuj Home Assistant.
+Alternatively use **Settings → Devices & services → Awenta HRV → ⋮ → Enable debug logging**.
 
----
+## Removal
 
-## Konfiguracja
+1. **Settings → Devices & services → Awenta HRV → ⋮ → Delete**.
+2. If installed via HACS: **HACS → Awenta HRV → ⋮ → Remove**, then restart Home Assistant.
 
-Po zainstalowaniu integracji:
-1.  Przejdź do **Ustawienia** → **Urządzenia oraz usługi** → **Dodaj integrację**.
-2.  Wyszukaj **Awenta HRV**.
-3.  Zaloguj się przy użyciu swojego adresu e-mail oraz hasła do aplikacji Awenta Pro.
-4.  Integracja automatycznie wykryje wszystkie urządzenia przypisane do Twojego konta.
+## Disclaimer
 
----
+This is an unofficial, community-maintained integration. It is not affiliated with or endorsed by Awenta. It uses the same cloud API as the official mobile app, which may change without notice. The Awenta name and logo are trademarks of their respective owner.
 
-## Architektura projektu
+## Credits
 
-*   **`awenta_api.py`**: Rdzeń komunikacyjny obsługujący sesje i gniazda WebSocket.
-*   **`coordinator.py`**: Zarządza przepływem danych i zapewnia natychmiastowe odświeżanie encji po otrzymaniu ramki JSON.
-*   **`fan.py` / `sensor.py` / `select.py`**: Implementacje specyficznych encji Home Assistant.
+The original project was created by **MateiiK** – if you find it useful you can [buy him a coffee](https://www.buymeacoffee.com/MateiK).
 
----
+Technical notes about the cloud API: [WEBSOCKET_API.md](WEBSOCKET_API.md).
 
-## Wsparcie i Rozwój
+## License
 
-Jeśli integracja jest dla Ciebie użyteczna, możesz wesprzeć autora oryginału:
+[MIT](LICENSE)
 
-[!Buy Me A Coffee](https://www.buymeacoffee.com/MateiK)
-
----
-
-## Licencja
-Projekt udostępniany na licencji MIT. Więcej szczegółów w pliku LICENSE.
+[hacs]: https://hacs.xyz
+[hacs-badge]: https://img.shields.io/badge/HACS-Custom-41BDF5.svg
+[release-badge]: https://img.shields.io/github/v/release/goliat931/Awenta_AHR_for_Home_Assistant
+[releases]: https://github.com/goliat931/Awenta_AHR_for_Home_Assistant/releases
+[hacs-validate-badge]: https://github.com/goliat931/Awenta_AHR_for_Home_Assistant/actions/workflows/validate.yaml/badge.svg
+[hacs-validate]: https://github.com/goliat931/Awenta_AHR_for_Home_Assistant/actions/workflows/validate.yaml
+[hassfest-badge]: https://github.com/goliat931/Awenta_AHR_for_Home_Assistant/actions/workflows/hassfest.yaml/badge.svg
+[hassfest]: https://github.com/goliat931/Awenta_AHR_for_Home_Assistant/actions/workflows/hassfest.yaml
+[license-badge]: https://img.shields.io/github/license/goliat931/Awenta_AHR_for_Home_Assistant
+[issues]: https://github.com/goliat931/Awenta_AHR_for_Home_Assistant/issues
+[my-hacs-badge]: https://my.home-assistant.io/badges/hacs_repository.svg
+[my-hacs]: https://my.home-assistant.io/redirect/hacs_repository/?owner=goliat931&repository=Awenta_AHR_for_Home_Assistant&category=integration
+[my-config-badge]: https://my.home-assistant.io/badges/config_flow_start.svg
+[my-config]: https://my.home-assistant.io/redirect/config_flow_start/?domain=awenta_ahr
