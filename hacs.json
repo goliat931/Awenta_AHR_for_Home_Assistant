@@ -1,8 +1,8 @@
 {
   "name": "Awenta HRV",
   "content_in_root": false,
-  "render_readme": true,
   "zip_release": true,
   "filename": "awenta_ahr.zip",
+  "hide_default_branch": true,
   "homeassistant": "2024.11.0"
 }
