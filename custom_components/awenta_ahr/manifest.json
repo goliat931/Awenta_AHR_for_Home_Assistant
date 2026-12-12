@@ -1,6 +1,9 @@
 {
   "domain": "awenta_ahr",
   "name": "Awenta HRV",
+  "categories": [
+    "climate.fans_ventilation"
+  ],
   "codeowners": [
     "@goliat931"
   ],
