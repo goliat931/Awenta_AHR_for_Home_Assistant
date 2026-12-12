@@ -2,10 +2,7 @@
   "domain": "awenta_ahr",
   "name": "Awenta HRV",
   "categories": [
-    "binary-sensor",
-    "fan",
-    "select",
-    "sensor"
+    "climate.fans_ventilation"
   ],
   "codeowners": [
     "@goliat931"
