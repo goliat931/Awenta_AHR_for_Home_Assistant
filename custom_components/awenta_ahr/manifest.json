@@ -1,6 +1,12 @@
 {
   "domain": "awenta_ahr",
   "name": "Awenta HRV",
+  "categories": [
+    "binary-sensor",
+    "fan",
+    "select",
+    "sensor"
+  ],
   "codeowners": [
     "@goliat931"
   ],
